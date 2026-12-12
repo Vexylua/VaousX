@@ -1,7 +1,8 @@
 use flate2::write::ZlibEncoder;
 use flate2::Compression;
 use serde::{Deserialize, Serialize};
-use std::io::Write;
+use std::io::{Read, Seek, SeekFrom, Write};
+use std::sync::Mutex;
 use std::net::{SocketAddr, TcpStream};
 use std::time::Duration;
 
@@ -24,10 +25,6 @@ fn execute_script(code: String, port: String) -> ExecuteResult {
     let mut logs = Vec::new();
     let is_all = port.eq_ignore_ascii_case("ALL");
 
-    // If "ALL", scan all 31 ports (8390..=8420).
-    // If a specific port is passed, try that port first; if it doesn't respond,
-    // automatically search the other ports in the range so the UI can auto-discover
-    // the running Opiumware instance and update the port button accordingly.
     let ports: Vec<u16> = if is_all {
         (8390..=8420).collect()
     } else {
@@ -198,6 +195,73 @@ fn save_file_dialog(filename: String, content: String) -> Result<Option<String>,
     }
 }
 
+static LOG_CURSOR: Mutex<Option<(std::path::PathBuf, u64)>> = Mutex::new(None);
+
+#[tauri::command]
+fn roblox_output() -> Vec<String> {
+    let home = match std::env::var("HOME") {
+        Ok(h) => h,
+        Err(_) => return Vec::new(),
+    };
+    let dir = std::path::Path::new(&home).join("Library/Logs/Roblox");
+    let entries = match std::fs::read_dir(&dir) {
+        Ok(rd) => rd,
+        Err(_) => return Vec::new(),
+    };
+    let mut newest: Option<(std::time::SystemTime, std::path::PathBuf)> = None;
+    for e in entries.flatten() {
+        let path = e.path();
+        if path.extension().and_then(|x| x.to_str()) != Some("log") {
+            continue;
+        }
+        if let Ok(modified) = e.metadata().and_then(|m| m.modified()) {
+            if newest.as_ref().map_or(true, |(t, _)| modified > *t) {
+                newest = Some((modified, path));
+            }
+        }
+    }
+    let path = match newest {
+        Some((_, p)) => p,
+        None => return Vec::new(),
+    };
+    let len = match std::fs::metadata(&path) {
+        Ok(m) => m.len(),
+        Err(_) => return Vec::new(),
+    };
+    let mut cur = LOG_CURSOR.lock().unwrap_or_else(|e| e.into_inner());
+    let start = match &*cur {
+        None => len,
+        Some((p, pos)) if *p == path => {
+            if *pos <= len {
+                *pos
+            } else {
+                0
+            }
+        }
+        Some(_) => 0,
+    };
+    let mut file = match std::fs::File::open(&path) {
+        Ok(f) => f,
+        Err(_) => return Vec::new(),
+    };
+    if file.seek(SeekFrom::Start(start)).is_err() {
+        return Vec::new();
+    }
+    let mut buf = Vec::new();
+    if file.read_to_end(&mut buf).is_err() {
+        return Vec::new();
+    }
+    let end = buf.iter().rposition(|&b| b == b'\n').map(|i| i + 1).unwrap_or(0);
+    *cur = Some((path, start + end as u64));
+    String::from_utf8_lossy(&buf[..end])
+        .lines()
+        .filter(|l| {
+            l.contains("FLog::Output") || l.contains("FLog::Warning") || l.contains("FLog::Error")
+        })
+        .map(|l| l.to_string())
+        .collect()
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -207,7 +271,8 @@ pub fn run() {
             execute_script,
             set_always_on_top,
             open_file_dialog,
-            save_file_dialog
+            save_file_dialog,
+            roblox_output
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -1,7 +1,4 @@
 #!/bin/sh
-# Build the universal (Intel + Apple Silicon) macOS app and publish it as a GitHub release.
-# Needs the GitHub CLI: `brew install gh` then `gh auth login`.
-# Bump "version" in src-tauri/tauri.conf.json before each new release.
 set -eu
 cd "$(dirname "$0")/.."
 
