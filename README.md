@@ -10,7 +10,7 @@ _How to download Opiumware?_ - https://discord.gg/opiumware
 
 A sleek script executor interface for macOS, with a Monaco editor, a Script Hub (ScriptBlox) and customizable themes and accent colors.
 
-## ✨ Features
+##  Features
 
 **$\color{#a78bfa}{\textbf{Editor}}$**
 - Monaco editor with Luau syntax highlighting
