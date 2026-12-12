@@ -8,7 +8,7 @@ _How to download Opiumware?_ - https://discord.gg/opiumware
 ![Opiumware](https://img.shields.io/badge/Requires-Opiumware-red?style=for-the-badge)
 ![Tauri](https://img.shields.io/badge/Built%20with-Tauri-24C8DB?style=for-the-badge&logo=tauri&logoColor=white)
 
-A sleek script executor interface for macOS, with a Monaco editor, a Script Hub (ScriptBlox) and customizable themes and accent colors.
+A minimalist script executor interface for macOS, with a Monaco editor, a built in Script Hub searcher and customizable themes and accent colors.
 
 ##  Features
 
